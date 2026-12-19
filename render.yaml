@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: ninth-aecx-demo
+    runtime: node
+    plan: free
+    buildCommand: node --version
+    startCommand: node src/app/server.mjs
+    envVars:
+      - key: NODE_VERSION
+        value: 24.22.1
+      - key: HOST
+        value: 0.0.0.0
+      - key: NINTH_DEMO
+        value: "1"
+      - key: NINTH_DATA_DIR
+        value: /tmp/ninth-demo

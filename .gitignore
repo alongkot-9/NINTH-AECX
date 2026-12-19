@@ -1,0 +1,7 @@
+storage/*.sqlite*
+storage/project-documents/*
+storage/profiles/*
+storage/company-logos/*
+!storage/**/.gitkeep
+node_modules/
+*.zip

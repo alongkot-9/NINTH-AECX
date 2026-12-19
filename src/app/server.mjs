@@ -30,6 +30,23 @@ function json(res, code, value) {
   res.writeHead(code, {'Content-Type':'application/json; charset=utf-8'});
   res.end(JSON.stringify(value));
 }
+function storeVersion(id, data) {
+  if (!db.prepare('SELECT id FROM documents WHERE id = ?').get(id)) throw new Error('Document not found');
+  if (!data.filename || typeof data.base64!=='string') throw new Error('Choose a file');
+  const bytes=Buffer.from(data.base64,'base64');
+  if (bytes.length>12*1024*1024) throw new Error('File must be smaller than 12 MB');
+  const stored=randomUUID(), file=join(fileDir,stored);
+  const version=db.prepare('SELECT COALESCE(MAX(version),0)+1 AS n FROM document_versions WHERE document_id = ?').get(id).n;
+  writeFileSync(file,bytes);
+  try {
+    const result=db.prepare('INSERT INTO document_versions(document_id,version,filename,stored_name,mime) VALUES (?,?,?,?,?)')
+      .run(id,version,String(data.filename),stored,String(data.mime || 'application/octet-stream'));
+    return {id:Number(result.lastInsertRowid),version};
+  } catch (error) {
+    unlinkSync(file);
+    throw error;
+  }
+}
 async function body(req) {
   let size = 0;
   const chunks = [];
@@ -129,21 +146,34 @@ export function createApp() {
         saveSetting(db,setting[1],value);
         return json(res,200,{ok:true});
       }
+      if (path === '/api/boq-attachments' && req.method === 'GET') {
+        const files=db.prepare(`SELECT d.id AS document_id,d.project_id,d.boq_item_id,d.name,
+          v.id AS version_id,v.filename,v.created_at FROM documents d JOIN document_versions v ON v.document_id=d.id
+          WHERE d.category='BOQ' AND v.version=(SELECT MAX(v2.version) FROM document_versions v2 WHERE v2.document_id=d.id)
+          ORDER BY d.id DESC`).all();
+        return json(res,200,files);
+      }
+      if (path === '/api/boq-attachments' && req.method === 'POST') {
+        const data=await body(req);
+        db.exec('BEGIN');
+        try {
+          const doc=saveRecord(db,'documents',{project_id:data.project_id,boq_item_id:data.boq_item_id,
+            name:data.filename,category:'BOQ',status:'Draft'});
+          const version=storeVersion(doc.id,data);
+          db.exec('COMMIT');
+          return json(res,200,{document_id:doc.id,version_id:version.id});
+        } catch (error) {
+          if (db.isTransaction) db.exec('ROLLBACK');
+          throw error;
+        }
+      }
       const versions = path.match(/^\/api\/documents\/(\d+)\/versions$/);
       if (versions) {
         const id = Number(versions[1]);
         if (req.method === 'GET') return json(res,200,db.prepare('SELECT id,version,filename,mime,created_at FROM document_versions WHERE document_id = ? ORDER BY version DESC').all(id));
         if (req.method === 'POST') {
           const data = await body(req);
-          if (!db.prepare('SELECT id FROM documents WHERE id = ?').get(id)) throw new Error('Document not found');
-          if (!data.filename || !data.base64) throw new Error('Choose a file');
-          const stored = randomUUID();
-          const bytes = Buffer.from(data.base64,'base64');
-          writeFileSync(join(fileDir,stored),bytes);
-          const version = db.prepare('SELECT COALESCE(MAX(version),0)+1 AS n FROM document_versions WHERE document_id = ?').get(id).n;
-          const result = db.prepare('INSERT INTO document_versions(document_id,version,filename,stored_name,mime) VALUES (?,?,?,?,?)')
-            .run(id,version,String(data.filename),stored,String(data.mime || 'application/octet-stream'));
-          return json(res,200,{id:Number(result.lastInsertRowid),version});
+            return json(res,200,storeVersion(id,data));
         }
       }
       const download = path.match(/^\/api\/versions\/(\d+)$/);

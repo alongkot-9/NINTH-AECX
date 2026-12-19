@@ -153,6 +153,7 @@ function recordRows(table) {
       (table==='milestones' && r.progress!==100?'<button data-act="complete" data-table="'+table+'" data-id="'+r.id+'" title="Mark completed">'+icon('check')+'</button>':'')+
       (table==='milestones' && r.checklist?'<button data-act="checklist" data-id="'+r.id+'" title="Checklist">'+icon('boq')+'</button>':'')+
       (table==='documents'?'<button data-act="versions" data-id="'+r.id+'" title="Document versions">'+icon('layers')+'</button>':'')+
+      (table==='boq_items'?'<button data-act="boq-upload" data-id="'+r.id+'" title="Upload BOQ file" aria-label="Upload BOQ file">'+icon('upload')+'</button>':'')+
       (table==='notifications' && r.status==='Unread'?'<button data-act="read" data-id="'+r.id+'" title="Mark read">'+icon('check')+'</button>':'')+
       '<button data-act="edit" data-table="'+table+'" data-id="'+r.id+'" title="Edit">'+icon('edit')+'</button>'+
       '<button data-act="delete" data-table="'+table+'" data-id="'+r.id+'" title="Delete">'+icon('trash')+'</button></div></td></tr>').join('')+
@@ -168,12 +169,39 @@ function sectionHtml() {
     statusField.options.map(s=>'<option '+(s===state.filter?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select>':'';
   return '<div class="page-head"><div><div class="eyebrow">Workspace records</div><h1>'+esc(pageLabel())+'</h1>'+
     '<p>Manage and review '+esc(spec.label.toLowerCase())+' connected to your workspace.</p></div>'+
-    button('Add '+spec.singular,'new','plus','primary','data-table="'+table+'"')+'</div>'+
+    '<div class="page-actions">'+button('Add '+spec.singular,'new','plus','primary','data-table="'+table+'"')+
+    (table==='boq_items'?button('Upload BOQ file','boq-upload','upload','secondary'):'')+'</div></div>'+
     (['construction','tracking'].includes(state.page)?trackingHtml():'')+tabs+
     '<section class="panel"><div class="toolbar"><input id="record-search" placeholder="Search records…" value="'+esc(state.query)+'" aria-label="Search records">'+filters+
     '<a class="secondary" href="/api/export?table='+table+'" download>'+icon('download')+' CSV</a>'+
     '<a class="secondary" href="/api/export?table='+table+'&format=xlsx" download>'+icon('download')+' XLSX</a></div>'+
-    '<div id="record-list">'+recordRows(table)+'</div></section>';
+    '<div id="record-list">'+recordRows(table)+'</div></section>'+
+    (table==='boq_items'?boqFilesHtml():'');
+}
+function boqFilesHtml() {
+  const files=(state.boqFiles || []).filter(f=>!state.project || String(f.project_id)===state.project);
+  return '<section class="panel" style="margin-top:16px"><div class="panel-head"><div><h2>BOQ files</h2>'+
+    '<p>Files attached to projects and BOQ items.</p></div></div>'+
+    (files.map(f=>'<div class="activity"><span class="metric-icon">'+icon('documents')+'</span><div><div class="row-name">'+literal(f.filename)+'</div>'+
+      '<div class="subtext">'+literal(refName('projects',f.project_id))+(f.boq_item_id?' · '+literal(refName('boq_items',f.boq_item_id)):'')+'</div></div>'+
+      '<div class="row-actions" style="margin-left:auto"><button data-act="versions" data-id="'+f.document_id+'" title="Document versions" aria-label="Document versions">'+icon('layers')+'</button>'+
+      '<a class="link-btn" href="/api/versions/'+f.version_id+'" download title="Download" aria-label="Download">'+icon('download')+'</a></div></div>').join('') ||
+      empty('No BOQ files','Upload a file to attach it to a project or BOQ item.','documents'))+'</section>';
+}
+function boqItemOptions(projectId, selected='') {
+  return '<option value="">No specific BOQ item</option>'+(state.rows.boq_items || []).filter(r=>String(r.project_id)===String(projectId))
+    .map(r=>'<option translate="no" value="'+r.id+'" '+(String(r.id)===String(selected)?'selected':'')+'>'+esc(refName('boq_items',r.id))+'</option>').join('');
+}
+function boqUploadModal(id) {
+  const item=(state.rows.boq_items || []).find(r=>r.id===Number(id));
+  const project=item?.project_id || state.project || '';
+  modal('Upload BOQ file','<form id="boq-upload-form"><div class="form-grid">'+
+    '<label class="field">Project *<select name="project_id" required><option value="">Select Project</option>'+
+    (state.rows.projects || []).map(p=>'<option translate="no" value="'+p.id+'" '+(String(p.id)===String(project)?'selected':'')+'>'+esc(refName('projects',p.id))+'</option>').join('')+'</select></label>'+
+    '<label class="field">BOQ item<select name="boq_item_id">'+boqItemOptions(project,item?.id)+'</select></label>'+
+    '<label class="field full">File<input name="file" type="file" required></label>'+
+    '<p class="hint">All file types are supported. Maximum file size 12 MB.</p></div></form>',
+    button('Cancel','close','close','secondary')+'<button class="primary" type="submit" form="boq-upload-form">'+icon('upload')+' Upload</button>');
 }
 function trackingHtml() {
   const projects=(state.rows.projects || []).filter(p=>!state.project || String(p.id)===state.project);
@@ -276,7 +304,10 @@ async function render() {
     if (page===state.page) shell(sectionHtml()+alertsHtml());
   }
   else if (page==='ai') shell(assistantHtml());
-  else if (state.sections[page]) shell(sectionHtml());
+  else if (state.sections[page]) {
+    if (page==='boq') state.boqFiles=await api('/api/boq-attachments');
+    if (page===state.page) shell(sectionHtml());
+  }
 }
 async function navigate(page,tab='') {
   state.page=page; state.tab=tab || null; state.filter=''; state.query=''; state.menu=false;
@@ -496,6 +527,7 @@ document.addEventListener('click',async e=>{
     else if (a==='navigate') await navigate(el.dataset.page,el.dataset.tab);
     else if (a==='tab') {state.tab=el.dataset.tab;state.query='';state.filter='';await render();}
     else if (a==='new') recordModal(table);
+    else if (a==='boq-upload') boqUploadModal(id);
     else if (a==='edit') recordModal(table,id);
     else if (a==='checklist') checklistModal(id);
     else if (a==='month') {
@@ -581,6 +613,9 @@ document.addEventListener('change',async e=>{
       return;
     }
     if (el.id==='status-filter') {state.filter=el.value;document.querySelector('#record-list').innerHTML=localized(recordRows(state.tab));}
+    if (el.name==='project_id' && el.closest('#boq-upload-form')) {
+      el.form.elements.boq_item_id.innerHTML=localized(boqItemOptions(el.value));
+    }
     if (el.id==='image-file') await setImageFile(el.files[0],el.closest('form').dataset.key);
     if (el.closest('#record-form') && el.name==='stage' && el.value==='3D Model') {
       const project=Number(el.form.elements.project_id.value);
@@ -595,7 +630,15 @@ document.addEventListener('submit',async e=>{
   const submit=form.querySelector('[type=submit]') || document.querySelector('[form="'+form.id+'"]');
   if (submit) submit.disabled=true;
   try {
-    if (form.id==='record-form') {
+    if (form.id==='boq-upload-form') {
+      const file=form.elements.file.files[0];
+      if (!file) throw new Error('Choose a file');
+      if (file.size>12*1024*1024) throw new Error('File must be smaller than 12 MB');
+      const encoded=await readFile(file);
+      await api('/api/boq-attachments','POST',{project_id:data.project_id,boq_item_id:data.boq_item_id,
+        filename:file.name,mime:file.type,base64:encoded.split(',')[1]});
+      closeModal();await refresh();toast('File uploaded');
+    } else if (form.id==='record-form') {
       const table=form.dataset.table,id=form.dataset.id;
       await api('/api/records/'+table+(id?'/'+id:''),id?'PUT':'POST',data);
       closeModal();await refresh();toast('Record saved');

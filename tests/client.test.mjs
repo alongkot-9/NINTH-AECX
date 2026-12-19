@@ -27,6 +27,7 @@ test('workspace views and record dialogs render from demo records',async()=>{
   Object.assign(globalThis,{document,window:{scrollTo(){}},setInterval:()=>0,
     fetch:async path=>{
       const value=path==='/api/bootstrap'?{catalog,navigation,sections,settings:{},providers:['Local summary'],demo:true}:
+        path==='/api/boq-attachments'?[]:
         path.startsWith('/api/records/')?listRecords(db,path.split('/').at(-1)):
         path.startsWith('/api/dashboard')?dashboard(db):
         path==='/api/alerts'?alerts(db):
@@ -46,6 +47,12 @@ test('workspace views and record dialogs render from demo records',async()=>{
     await click({act:'new',table:'projects'});
     assert.match(overlay.innerHTML,/record-form/);
     assert.match(overlay.innerHTML,/NX-004/);
+    await click({act:'navigate',page:'boq'});
+    assert.match(app.innerHTML,/Upload BOQ file/);
+    await click({act:'boq-upload'});
+    assert.match(overlay.innerHTML,/boq-upload-form/);
+    assert.match(overlay.innerHTML,/type="file"/);
+    assert.doesNotMatch(overlay.innerHTML,/accept=/);
     await handlers.change({target:{id:'language-select',value:'th'}});
     assert.match(app.innerHTML,/การตั้งค่า/);
     assert.equal(document.documentElement.lang,'th');

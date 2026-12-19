@@ -72,6 +72,17 @@ test('HTTP workspace lifecycle',async()=>{
     const version=await request('/api/documents/'+doc.data.id+'/versions','POST',{filename:'drawing.txt',mime:'text/plain',base64:Buffer.from('drawing').toString('base64')});
     assert.equal(version.data.version,1);
     assert.equal(await (await fetch(base+'/api/versions/'+version.data.id)).text(),'drawing');
+    const item=await request('/api/records/boq_items','POST',{project_id:id,number:'B1',name:'Concrete',quantity:2});
+    for (const [filename,bytes] of [['estimate.xlsx',Buffer.from([0,255,12])],['model.ifc',Buffer.from('model')],['empty.custom',Buffer.alloc(0)]]) {
+      const upload=await request('/api/boq-attachments','POST',{project_id:id,boq_item_id:item.data.id,filename,base64:bytes.toString('base64')});
+      assert.equal(upload.status,200);
+      assert.deepEqual(Buffer.from(await (await fetch(base+'/api/versions/'+upload.data.version_id)).arrayBuffer()),bytes);
+    }
+    const attachments=await request('/api/boq-attachments');
+    assert.equal(attachments.data.length,3);
+    assert.ok(attachments.data.every(f=>f.boq_item_id===item.data.id));
+    assert.equal((await request('/api/boq-attachments','POST',{project_id:id,filename:'missing.txt'})).status,400);
+    assert.equal((await request('/api/boq-attachments')).data.length,3);
     const result=await request('/api/dashboard?project='+id);
     assert.equal(result.data.count,1);
     assert.equal((await request('/api/records/projects','POST',{name:'Missing ID'})).status,400);

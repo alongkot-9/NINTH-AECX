@@ -135,6 +135,14 @@ const entries = [
   ['2D plan approved. Review agreed revision scope before proceeding.','แบบ 2 มิติได้รับอนุมัติแล้ว โปรดตรวจสอบขอบเขตการแก้ไขตามข้อตกลง']
 ];
 const dictionary=new Map(entries.map(([en,th])=>[en.toLowerCase(),th]));
+for (const [en,th] of [
+  ['Upload BOQ file','อัปโหลดไฟล์ BOQ'],['BOQ files','ไฟล์ BOQ'],
+  ['Files attached to projects and BOQ items.','ไฟล์ที่แนบกับโครงการและรายการ BOQ'],
+  ['No BOQ files','ยังไม่มีไฟล์ BOQ'],['Upload a file to attach it to a project or BOQ item.','อัปโหลดไฟล์เพื่อแนบกับโครงการหรือรายการ BOQ'],
+  ['No specific BOQ item','ไม่ระบุรายการ BOQ'],['Select Project','เลือกโครงการ'],['File','ไฟล์'],
+  ['All file types are supported. Maximum file size 12 MB.','รองรับไฟล์ทุกชนิด ขนาดไม่เกิน 12 MB'],
+  ['Upload','อัปโหลด'],['File uploaded','อัปโหลดไฟล์แล้ว'],['Download','ดาวน์โหลด']
+]) dictionary.set(en.toLowerCase(),th);
 export function translate(text,language='en') {
   if (language!=='th' || typeof text!=='string') return text;
   const key=text.trim(), direct=dictionary.get(key.toLowerCase());

@@ -16,6 +16,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const staticFiles = {
   '/':'src/app/index.html', '/app.mjs':'src/app/client.mjs', '/ui.mjs':'src/components/ui.mjs', '/styles.css':'src/themes/styles.css',
   '/layout.mjs':'src/layouts/workspace.mjs', '/palettes.mjs':'src/themes/palettes.mjs', '/sync.mjs':'src/hooks/sync.mjs',
+  '/language.mjs':'src/i18n/language.mjs',
   '/assets/branding/ninth-aecx-logo.png':'public/assets/branding/ninth-aecx-logo.png'
 };
 const types = {'.html':'text/html; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png'};
@@ -157,7 +158,8 @@ export function createApp() {
         const context = projectContext(db,Number(data.project) || null);
         const provider = data.provider || 'Local summary';
         if (demo && provider !== 'Local summary') throw new Error('Provider is unavailable in demo');
-        const answer = provider === 'Local summary' ? localAnswer(data.question,context) : await askProvider(provider,String(data.question || ''),context);
+        const language=data.language==='th'?'th':'en';
+        const answer = provider === 'Local summary' ? localAnswer(data.question,context,language) : await askProvider(provider,String(data.question || ''),context,language);
         return json(res,200,{answer});
       }
       return json(res,404,{error:'Not found'});

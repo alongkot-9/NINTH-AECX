@@ -12,7 +12,7 @@ import { alerts } from '../src/services/alerts.mjs';
 test('workspace views and record dialogs render from demo records',async()=>{
   const db=openDatabase(); seedDemo(db);
   const root=dirname(dirname(fileURLToPath(import.meta.url)));
-  const mappings={'/layout.mjs':'src/layouts/workspace.mjs','/palettes.mjs':'src/themes/palettes.mjs',
+  const mappings={'/layout.mjs':'src/layouts/workspace.mjs','/palettes.mjs':'src/themes/palettes.mjs','/language.mjs':'src/i18n/language.mjs',
     '/sync.mjs':'src/hooks/sync.mjs','/ui.mjs':'src/components/ui.mjs'};
   let source=readFileSync(join(root,'src/app/client.mjs'),'utf8');
   for (const [url,file] of Object.entries(mappings)) source=source.replace("'"+url+"'", "'"+pathToFileURL(join(root,file)).href+"'");
@@ -46,6 +46,11 @@ test('workspace views and record dialogs render from demo records',async()=>{
     await click({act:'new',table:'projects'});
     assert.match(overlay.innerHTML,/record-form/);
     assert.match(overlay.innerHTML,/NX-004/);
+    await handlers.change({target:{id:'language-select',value:'th'}});
+    assert.match(app.innerHTML,/การตั้งค่า/);
+    assert.equal(document.documentElement.lang,'th');
+    await handlers.change({target:{id:'language-select',value:'en'}});
+    assert.match(app.innerHTML,/Settings/);
   } finally {
     Object.assign(globalThis,previous); db.close();
   }

@@ -37,6 +37,9 @@ export function icon(name) {
 export function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g,c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
+export function literal(value) {
+  return '<span translate="no">'+esc(value)+'</span>';
+}
 export function architectureArt() {
   // An axonometric study of a building, used as a decorative illustration.
   const point=(x,y,z) => [190+x*1.08-y*.82,160+x*.27+y*.41-z*.98];

@@ -81,7 +81,7 @@ test('HTTP workspace lifecycle',async()=>{
     assert.equal(Buffer.from(await exportFile.arrayBuffer()).readUInt32LE(0),0x04034b50);
     const html=await fetch(base+'/');
     assert.equal(html.status,200); assert.match(await html.text(),/viewport/);
-    for (const asset of ['/app.mjs','/ui.mjs','/layout.mjs','/palettes.mjs','/sync.mjs','/styles.css'])
+    for (const asset of ['/app.mjs','/ui.mjs','/layout.mjs','/palettes.mjs','/sync.mjs','/language.mjs','/styles.css'])
       assert.equal((await fetch(base+asset)).status,200,asset);
     assert.equal((await request('/api/progress')).status,200);
     assert.equal((await request('/api/records/documents/'+doc.data.id,'DELETE')).status,200);

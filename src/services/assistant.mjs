@@ -9,7 +9,16 @@ export function projectContext(db, projectId) {
     boqTotal:d.boq, pendingDocuments:d.documentsPending, pendingInspections:d.inspectionsPending
   };
 }
-export function localAnswer(question, context) {
+export function localAnswer(question, context, language='en') {
+  if (language==='th') {
+    const progress=context.projects.map(p=>p.name+' '+(p.progress===null?'ยังไม่มีความคืบหน้าตามน้ำหนัก':p.progress.toFixed(1)+'%')).join(' · ');
+    return 'ขอบเขต: '+(context.scope==='Selected project'?'โครงการที่เลือก':'พื้นที่ทำงาน')+
+      ' จำนวน '+context.projects.length+' โครงการ '+(progress?progress+' ':'')+
+      'มูลค่าสัญญา '+context.contract.toLocaleString('th-TH')+
+      ' รายจ่ายที่บันทึก '+context.expenses.toLocaleString('th-TH')+
+      ' รายรับรอดำเนินการ '+context.outstanding.toLocaleString('th-TH')+
+      ' เอกสารรออนุมัติ '+context.pendingDocuments+' รายการ งานตรวจรอดำเนินการ '+context.pendingInspections+' รายการ';
+  }
   const progress = context.projects.map(p => p.name + ': ' + (p.progress === null ? 'no weighted progress yet' : p.progress.toFixed(1) + '%')).join('; ');
   return 'Scope: ' + context.scope + '. ' + context.projects.length + ' projects. ' +
     (progress ? progress + '. ' : '') + 'Contract value ' + context.contract.toLocaleString() +
@@ -18,8 +27,8 @@ export function localAnswer(question, context) {
     '. Pending inspections: ' + context.pendingInspections + '. This is a data summary for your review.';
 }
 // Provider calls are optional. Only the selected aggregate context is sent.
-export async function askProvider(provider, question, context) {
-  const prompt = 'Answer using only the supplied project data. Do not make approvals or decisions.\n' +
+export async function askProvider(provider, question, context, language='en') {
+  const prompt = (language==='th'?'Respond in Thai. ':'')+'Answer using only the supplied project data. Do not make approvals or decisions.\n' +
     JSON.stringify(context) + '\nQuestion: ' + question;
   let response;
   if (provider === 'OpenAI' && process.env.OPENAI_API_KEY) {

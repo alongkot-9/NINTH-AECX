@@ -3,7 +3,7 @@
   --bg:#101113; --surface:#191a1d; --raised:#222327; --nav:#151619; --side:#141518;
   --text:#f1f0ec; --muted:#a4a5aa; --line:#303136; --accent:#d5af65; --accent-soft:#342b1e;
   --icon:#babac0; --radius:14px; --shadow:0 10px 30px #0003; --opacity:1;
-  font-family:Inter,"Segoe UI",Arial,sans-serif; font-size:14px;
+  font-family:Inter,"Segoe UI","Leelawadee UI",Tahoma,Arial,sans-serif; font-size:14px;
 }
 * { box-sizing:border-box }
 body { margin:0; background:var(--bg); color:var(--text); min-width:320px }
@@ -39,6 +39,9 @@ a { color:var(--accent) }
 .crumb strong { color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .crumb .ico { width:14px; height:14px }
 .top-actions { margin-left:auto; display:flex; align-items:center; gap:10px }
+.language-select { padding:8px 7px; min-height:38px; font-size:12px; font-weight:650; color:var(--text); background:var(--surface); border:1px solid var(--line) }
+html[lang="th"] { font-family:"Leelawadee UI","Noto Sans Thai",Tahoma,"Segoe UI",sans-serif }
+html[lang="th"] h1,html[lang="th"] h2,html[lang="th"] .wordmark { letter-spacing:0 }
 .header-clock { color:var(--muted); font-size:11px; white-space:nowrap }
 .quiet,.icon-btn,.switcher { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:1px solid var(--line); border-radius:9px; min-height:38px; padding:8px 12px; color:var(--muted); background:var(--surface) }
 .icon-btn { width:38px; padding:8px }

@@ -1,13 +1,19 @@
 import {workspaceLayout} from '/layout.mjs';
 import {palettes} from '/palettes.mjs';
 import {startWorkspaceSync} from '/sync.mjs';
-import { icon, esc, architectureArt } from '/ui.mjs';
+import {translate, localizeHtml} from '/language.mjs';
+import { icon, esc, literal, architectureArt } from '/ui.mjs';
 
 const app=document.querySelector('#app'), overlay=document.querySelector('#overlay');
-const state={page:'dashboard',tab:null,project:'',filter:'',query:'',rows:{},settings:{},menu:false};
+function savedLanguage() {
+  try { return localStorage.getItem('ninth-language')==='th'?'th':'en'; } catch { return 'en'; }
+}
+const state={page:'dashboard',tab:null,project:'',filter:'',query:'',rows:{},settings:{},menu:false,language:savedLanguage()};
+const tr=text=>translate(text,state.language);
+const localized=html=>localizeHtml(html,state.language);
 const money=n => new Intl.NumberFormat('en',{maximumFractionDigits:0}).format(n || 0);
 const pct=n => n == null ? '—' : Math.round(n)+'%';
-const today=() => new Intl.DateTimeFormat('en',{weekday:'short',month:'short',day:'numeric',year:'numeric'}).format(new Date());
+const today=() => new Intl.DateTimeFormat(state.language==='th'?'th-TH':'en',{weekday:'short',month:'short',day:'numeric',year:'numeric'}).format(new Date());
 const button=(label,action,ico='plus',cls='primary',extra='') => '<button class="'+cls+'" data-act="'+action+'" '+extra+'>'+icon(ico)+esc(label)+'</button>';
 const badge=s => s ? '<span class="badge '+esc(s.toLowerCase().replaceAll(' ','-'))+'">'+esc(s)+'</span>' : '—';
 const progress=n => n == null ? '—' : '<div class="progress"><span class="track"><i style="width:'+Math.max(0,Math.min(100,n))+'%"></i></span>'+pct(n)+'</div>';
@@ -18,20 +24,20 @@ async function api(path,method='GET',data) {
   return result;
 }
 function toast(message) {
-  const el=document.createElement('div'); el.className='toast'; el.textContent=message;
+  const el=document.createElement('div'); el.className='toast'; el.textContent=tr(message);
   document.querySelector('#toasts').append(el); setTimeout(()=>el.remove(),3500);
 }
 function modal(title,body,foot='') {
-  overlay.innerHTML='<div class="scrim"><section class="dialog" role="dialog" aria-modal="true" aria-label="'+esc(title)+'">'+
+  overlay.innerHTML=localized('<div class="scrim"><section class="dialog" role="dialog" aria-modal="true" aria-label="'+esc(title)+'">'+
     '<div class="dialog-head"><h2>'+esc(title)+'</h2><button class="icon-btn" data-act="close" aria-label="Close">'+icon('close')+'</button></div>'+
     '<div class="dialog-body">'+body+'<div class="error" id="dialog-error" role="alert"></div></div>'+
-    (foot ? '<div class="dialog-foot">'+foot+'</div>' : '')+'</section></div>';
+    (foot ? '<div class="dialog-foot">'+foot+'</div>' : '')+'</section></div>');
   setTimeout(()=>overlay.querySelector('input,textarea,select,button')?.focus(),30);
 }
 function closeModal() { overlay.innerHTML=''; }
 function errorInModal(error) {
   const el=document.querySelector('#dialog-error');
-  if (el) el.textContent=error.message; else toast(error.message);
+  if (el) el.textContent=tr(error.message); else toast(error.message);
 }
 function applyTheme(theme) {
   const p=palettes[theme?.preset] || palettes['Black & Gold'];
@@ -59,7 +65,7 @@ function navHtml() {
   return html;
 }
 function pageLabel() { return state.navigation.find(n=>n[1]===state.page)?.[0] || 'Dashboard'; }
-function shell(content) { app.innerHTML=workspaceLayout({state,brand,navHtml,pageLabel,icon,esc,content}); }
+function shell(content) { app.innerHTML=localized(workspaceLayout({state,brand,navHtml,pageLabel,icon,esc,literal,content})); }
 function empty(title,description,ico='layers') {
   return '<div class="empty">'+icon(ico)+'<strong>'+esc(title)+'</strong>'+esc(description)+'</div>';
 }
@@ -75,9 +81,9 @@ function dashboardHtml(d) {
     const start=n; n+=v/d.count*100; return statusColors[s]+' '+start+'% '+n+'%';
   });
   const donut=stops.length?'background:conic-gradient('+stops.join(',')+')':'';
-  const rows=d.projects.slice(0,6).map(p=>'<tr><td data-label="Project"><div class="row-name">'+esc(p.name)+'</div><div class="subtext">'+esc(p.code)+'</div></td>'+
+  const rows=d.projects.slice(0,6).map(p=>'<tr><td data-label="Project"><div class="row-name">'+literal(p.name)+'</div><div class="subtext">'+literal(p.code)+'</div></td>'+
     '<td data-label="Status">'+badge(p.status)+'</td><td data-label="Progress">'+progress(p.progress)+'</td><td><button class="link-btn" data-act="edit" data-table="projects" data-id="'+p.id+'" aria-label="Open project">'+icon('chevron')+'</button></td></tr>').join('');
-  const activity=d.activity.map(a=>'<div class="activity"><span class="metric-icon">'+icon('clock')+'</span><div><div class="row-name">'+esc(a.label)+'</div><div class="subtext">'+esc(a.section.replaceAll('_',' '))+'</div></div><time>'+esc(a.time.slice(0,10))+'</time></div>').join('');
+  const activity=d.activity.map(a=>'<div class="activity"><span class="metric-icon">'+icon('clock')+'</span><div><div class="row-name">'+literal(a.label)+'</div><div class="subtext">'+esc(state.catalog[a.section]?.label || a.section.replaceAll('_',' '))+'</div></div><time>'+esc(a.time.slice(0,10))+'</time></div>').join('');
   const upcoming=d.projects.filter(p=>p.end_date && p.status!=='Completed').sort((a,b)=>a.end_date.localeCompare(b.end_date)).slice(0,5);
   return '<section class="hero">'+architectureArt()+'<div class="hero-copy"><div class="eyebrow">Workspace overview</div>'+
     '<h1>Project command center</h1><p>Track design, construction and commercial performance in one workspace.</p>'+
@@ -97,7 +103,7 @@ function dashboardHtml(d) {
     '<div class="lower-grid"><section class="panel"><div class="panel-head"><div><h2>Recent activity</h2><p>Latest updated records</p></div></div>'+
     (activity || empty('No activity yet','Updates will appear here as records are added.','clock'))+'</section>'+
     '<section class="panel"><div class="panel-head"><div><h2>Project deadlines</h2><p>Upcoming contract end dates</p></div></div>'+
-    (upcoming.map(p=>'<div class="activity"><span class="metric-icon">'+icon('calendar')+'</span><div class="row-name">'+esc(p.name)+'</div><time>'+esc(p.end_date)+'</time></div>').join('') ||
+    (upcoming.map(p=>'<div class="activity"><span class="metric-icon">'+icon('calendar')+'</span><div class="row-name">'+literal(p.name)+'</div><time>'+esc(p.end_date)+'</time></div>').join('') ||
       empty('No deadlines scheduled','Add an end date to a project to see it here.','calendar'))+'</section></div>';
 }
 async function loadRows() {
@@ -123,9 +129,9 @@ function cell(field,r) {
   if (v == null || v==='') return '—';
   if (field.name==='status' || field.name==='priority') return badge(v);
   if (field.name==='progress') return progress(v);
-  if (field.type==='ref') return esc(refName(field.table,v));
+  if (field.type==='ref') return literal(refName(field.table,v));
   if (field.type==='number') return esc(money(v));
-  return esc(v);
+  return field.type==='select'?esc(v):literal(v);
 }
 const columns={
   projects:['code','name','client','status','end_date'], design_revisions:['project_id','stage','revision','owner','status'],
@@ -179,7 +185,7 @@ function trackingHtml() {
     const duration=p.start_date && p.end_date?Math.max(0,Math.round((Date.parse(p.end_date)-Date.parse(p.start_date))/86400000)+1):null;
     const elapsed=duration==null?null:Math.max(0,Math.min(duration,Math.round((Date.parse(now)-Date.parse(p.start_date))/86400000)+1));
     const planned=duration?elapsed/duration*100:null;
-    return '<div class="activity"><div style="flex:1"><div class="row-name">'+esc(p.name)+'</div>'+
+    return '<div class="activity"><div style="flex:1"><div class="row-name">'+literal(p.name)+'</div>'+
       '<div class="subtext">'+(duration===null?'Dates not set':elapsed+' of '+duration+' days elapsed · '+Math.max(0,duration-elapsed)+' days remaining')+'</div>'+
       '<div class="subtext">Time elapsed '+pct(planned)+' · Weighted progress '+pct(actual)+'</div></div>'+
       '<div style="width:100px">'+progress(actual)+'</div><button class="link-btn" data-act="edit" data-table="projects" data-id="'+p.id+'">'+icon('edit')+'</button></div>';
@@ -213,7 +219,7 @@ function progressHistoryHtml() {
   if (!rows.length) return '<section class="panel" style="margin-top:16px"><div class="panel-head"><h2>Progress history</h2></div>'+empty('No progress history','Milestone updates create progress records.','tracking')+'</section>';
   const points=rows.map((r,i)=>({x:28+(rows.length===1?.5:i/(rows.length-1))*344,y:120-r.progress*.95,row:r}));
   return '<section class="panel" style="margin-top:16px"><div class="panel-head"><div><h2>Progress history</h2>'+
-    '<p>'+esc(rows[0].project_name)+' · Recorded milestone updates</p></div></div>'+
+    '<p>'+literal(rows[0].project_name)+' · '+esc(tr('Recorded milestone updates'))+'</p></div></div>'+
     '<svg class="history-chart" viewBox="0 0 400 145" aria-label="Weighted project progress history">'+
     [0,50,100].map(v=>'<line x1="28" x2="375" y1="'+(120-v*.95)+'" y2="'+(120-v*.95)+'" stroke="var(--line)"/>'+
       '<text x="1" y="'+(124-v*.95)+'" fill="var(--muted)" font-size="9">'+v+'%</text>').join('')+
@@ -228,7 +234,7 @@ function reportsHtml(d) {
     metric('Contract value','฿'+money(d.contract),'finance','projects')+metric('BOQ estimate','฿'+money(d.boq),'boq','boq')+
     metric('Recorded expenses','฿'+money(d.cost),'finance','finance','expenses')+metric('Recorded profit','฿'+money(d.profit),'tracking','finance','payments')+
     '</div><div class="dashboard-grid"><section class="panel"><div class="panel-head"><h2>Project progress</h2></div>'+
-    (d.projects.map(p=>'<div class="activity"><div class="row-name">'+esc(p.name)+'</div><div style="margin-left:auto;width:40%">'+progress(p.progress)+'</div></div>').join('') ||
+    (d.projects.map(p=>'<div class="activity"><div class="row-name">'+literal(p.name)+'</div><div style="margin-left:auto;width:40%">'+progress(p.progress)+'</div></div>').join('') ||
       empty('No projects','Project progress appears after milestones are added.'))+'</section>'+
     '<section class="panel"><div class="panel-head"><h2>Report exports</h2></div>'+
     ['projects','boq_items','expenses','payments','inspections'].map(t=>'<div class="activity"><span>'+esc(state.catalog[t].label)+'</span>'+
@@ -283,7 +289,7 @@ function fieldHtml(f,value) {
   if (f.type==='select' || f.type==='ref') {
     const options=f.type==='ref'?(state.rows[f.table] || []).map(r=>[r.id,refName(f.table,r.id)]):f.options.map(o=>[o,o]);
     control='<select name="'+f.name+'" '+required+'><option value="">'+(f.type==='ref'?'Select '+esc(f.label):'Select…')+'</option>'+
-      options.map(([v,label])=>'<option value="'+esc(v)+'" '+(String(value ?? '')===String(v)?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select>';
+      options.map(([v,label])=>'<option '+(f.type==='ref'?'translate="no" ':'')+'value="'+esc(v)+'" '+(String(value ?? '')===String(v)?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select>';
   } else if (f.type==='textarea') {
     control='<textarea name="'+f.name+'">'+esc(value || '')+'</textarea>';
   } else {
@@ -315,7 +321,7 @@ function updateCalculation() {
   const d=Object.fromEntries(new FormData(form));
   if (form.dataset.table==='boq_items') {
     const total=Number(d.quantity || 0)*(Number(d.material_cost || 0)+Number(d.labor_cost || 0)+Number(d.subcontract_cost || 0));
-    el.textContent='Estimated total: ฿'+money(total)+' · Remaining: ฿'+money(total-Number(d.actual_cost || 0));
+    el.textContent=tr('Estimated total: ฿'+money(total)+' · Remaining: ฿'+money(total-Number(d.actual_cost || 0)));
   } else if (d.start_date && d.end_date) {
     const start=new Date(d.start_date+'T00:00:00Z'), end=new Date(d.end_date+'T00:00:00Z');
     const days=Math.max(0,Math.round((end-start)/86400000)+1);
@@ -325,15 +331,15 @@ function updateCalculation() {
       const date=new Date(start.getTime()+i*86400000);
       if (![0,6].includes(date.getUTCDay()) && !holidays.has(date.toISOString().slice(0,10))) working++;
     }
-    el.textContent='Planned duration: '+days+' calendar days · '+working+' working days';
-  } else el.textContent='Enter start and end dates to calculate duration.';
+    el.textContent=tr('Planned duration: '+days+' calendar days · '+working+' working days');
+  } else el.textContent=tr('Enter start and end dates to calculate duration.');
 }
 function checklistModal(id) {
   const row=state.rows.milestones.find(r=>r.id===Number(id));
   const items=(row.checklist || '').split('\n').filter(Boolean);
   modal('Milestone checklist','<form id="checklist-form" data-id="'+id+'">'+items.map((line,i)=>
     '<label class="check-item"><input type="checkbox" name="item" value="'+i+'" '+(line.startsWith('[x]')?'checked':'')+'>'+
-    esc(line.replace(/^\[[x ]\]\s*/,''))+'</label>').join('')+'</form>',
+    literal(line.replace(/^\[[x ]\]\s*/,''))+'</label>').join('')+'</form>',
     '<button class="primary" type="submit" form="checklist-form">'+icon('check')+' Save checklist</button>');
 }
 
@@ -430,7 +436,7 @@ async function croppedImage(form) {
 }
 async function previewImage(key) {
   const el=document.querySelector('#image-preview'); if (!el) return;
-  if (!imageDraft) {el.innerHTML='<p class="hint">Default image</p>';return;}
+  if (!imageDraft) {el.innerHTML=localized('<p class="hint">Default image</p>');return;}
   const form=document.querySelector('#image-form');
   const data=key==='profileImage'?await croppedImage(form):imageDraft;
   el.innerHTML='<img class="preview-img" src="'+esc(data)+'" alt="Image preview">';
@@ -440,7 +446,7 @@ async function versionsModal(id) {
   modal('Document versions','<form id="version-form" data-id="'+id+'"><label class="field">Upload new version<input name="file" type="file" required></label>'+
     '<button type="submit" class="primary" style="margin-top:10px">'+icon('upload')+' Upload version</button></form>'+
     '<div style="margin-top:16px">'+(versions.map(v=>'<div class="activity"><span class="metric-icon">'+icon('documents')+'</span>'+
-      '<div><div class="row-name">v'+v.version+' · '+esc(v.filename)+'</div><div class="subtext">'+esc(v.created_at)+'</div></div>'+
+      '<div><div class="row-name">v'+v.version+' · '+literal(v.filename)+'</div><div class="subtext">'+esc(v.created_at)+'</div></div>'+
       '<div class="row-actions" style="margin-left:auto">'+(/^(image\/|application\/pdf)/.test(v.mime)?
         '<button data-act="preview" data-id="'+v.id+'" data-mime="'+esc(v.mime)+'" title="Preview">'+icon('search')+'</button>':'')+
       '<a class="link-btn" href="/api/versions/'+v.id+'" download>'+icon('download')+'</a></div></div>').join('') ||
@@ -457,19 +463,19 @@ function searchResults(q) {
     for (const r of rows) {
       if (Object.values(r).some(v=>String(v ?? '').toLowerCase().includes(q.toLowerCase()))) {
         results.push('<div class="activity"><span class="metric-icon">'+icon('search')+'</span><div><div class="row-name">'+
-          esc(r.name || r.revision || r.work || r.number || '#'+r.id)+'</div><div class="subtext">'+esc(state.catalog[table].label)+'</div></div>'+
+          literal(r.name || r.revision || r.work || r.number || '#'+r.id)+'</div><div class="subtext">'+esc(state.catalog[table].label)+'</div></div>'+
           '<button class="link-btn" style="margin-left:auto" data-act="search-open" data-table="'+table+'" data-id="'+r.id+'">Open '+icon('arrow')+'</button></div>');
       }
       if (results.length>=15) break;
     }
     if (results.length>=15) break;
   }
-  el.innerHTML=results.join('') || empty('No results','Try a different search.','search');
+  el.innerHTML=localized(results.join('') || empty('No results','Try a different search.','search'));
 }
 function switchModal() {
   modal('Switch project','<div class="activity"><button class="link-btn" data-act="select-project" data-project="">All projects '+icon('arrow')+'</button></div>'+
-    (state.rows.projects || []).map(p=>'<div class="activity"><span class="metric-icon">'+icon('projects')+'</span><div><div class="row-name">'+esc(p.name)+'</div>'+
-      '<div class="subtext">'+esc(p.code)+'</div></div><button class="link-btn" style="margin-left:auto" data-act="select-project" data-project="'+p.id+'">Select '+icon('arrow')+'</button></div>').join(''));
+    (state.rows.projects || []).map(p=>'<div class="activity"><span class="metric-icon">'+icon('projects')+'</span><div><div class="row-name">'+literal(p.name)+'</div>'+
+      '<div class="subtext">'+literal(p.code)+'</div></div><button class="link-btn" style="margin-left:auto" data-act="select-project" data-project="'+p.id+'">Select '+icon('arrow')+'</button></div>').join(''));
 }
 function tablePage(table) {
   return Object.entries(state.sections).find(([,tables])=>tables.includes(table))?.[0];
@@ -496,11 +502,11 @@ document.addEventListener('click',async e=>{
       const month=el.dataset.month;
       const rows=[...(state.rows.payments || []).filter(p=>p.status==='Paid' && p.direction==='Incoming' && p.payment_date?.startsWith(month)),
         ...(state.rows.expenses || []).filter(p=>p.expense_date?.startsWith(month))].filter(p=>!state.project || String(p.project_id)===state.project);
-      modal('Monthly detail · '+month,rows.map(r=>'<div class="activity"><span>'+esc(r.name)+'</span><b style="margin-left:auto">฿'+money(r.amount)+'</b></div>').join(''));
+      modal('Monthly detail · '+month,rows.map(r=>'<div class="activity"><span>'+literal(r.name)+'</span><b style="margin-left:auto">฿'+money(r.amount)+'</b></div>').join(''));
     }
     else if (a==='history-point') {
       const row=(state.history || []).find(r=>r.id===Number(id));
-      if (row) modal('Progress record','<p>'+esc(row.project_name)+' · '+pct(row.progress)+'</p><p class="hint">'+esc(row.recorded_at)+'</p>');
+      if (row) modal('Progress record','<p>'+literal(row.project_name)+' · '+pct(row.progress)+'</p><p class="hint">'+esc(row.recorded_at)+'</p>');
     }
     else if (a==='status-filter') {await navigate('projects');state.filter=el.dataset.status;await render();}
     else if (a==='search') searchModal();
@@ -514,7 +520,7 @@ document.addEventListener('click',async e=>{
       await api('/api/records/'+table+'/'+id,'DELETE');closeModal();await refresh();toast('Record deleted');
     } else if (a==='complete') {
       const row=state.rows[table].find(r=>r.id===Number(id));
-      modal('Complete milestone','<p>Confirm that '+esc(row.name)+' is 100% complete.</p>',
+      modal('Complete milestone','<p>'+esc(tr('Confirm that '+row.name+' is 100% complete.'))+'</p>',
         button('Cancel','close','close','secondary')+button('Confirm completion','confirm-complete','check','primary','data-table="'+table+'" data-id="'+id+'"'));
     } else if (a==='confirm-complete') {
       const row=state.rows[table].find(r=>r.id===Number(id));
@@ -558,7 +564,7 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('input',e=>{
   const el=e.target;
-  if (el.id==='record-search') {state.query=el.value;document.querySelector('#record-list').innerHTML=recordRows(state.tab);}
+  if (el.id==='record-search') {state.query=el.value;document.querySelector('#record-list').innerHTML=localized(recordRows(state.tab));}
   if (el.id==='global-search') searchResults(el.value);
   if (el.closest('#theme-form')) previewTheme(themeFromForm(el.closest('form')));
   if (el.closest('#record-form')) updateCalculation();
@@ -567,7 +573,14 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',async e=>{
   const el=e.target;
   try {
-    if (el.id==='status-filter') {state.filter=el.value;document.querySelector('#record-list').innerHTML=recordRows(state.tab);}
+    if (el.id==='language-select') {
+      state.language=el.value==='th'?'th':'en';
+      document.documentElement.lang=state.language;
+      try {localStorage.setItem('ninth-language',state.language);} catch {}
+      await render();
+      return;
+    }
+    if (el.id==='status-filter') {state.filter=el.value;document.querySelector('#record-list').innerHTML=localized(recordRows(state.tab));}
     if (el.id==='image-file') await setImageFile(el.files[0],el.closest('form').dataset.key);
     if (el.closest('#record-form') && el.name==='stage' && el.value==='3D Model') {
       const project=Number(el.form.elements.project_id.value);
@@ -610,7 +623,7 @@ document.addEventListener('submit',async e=>{
       await versionsModal(form.dataset.id);toast('Version uploaded');
     } else if (form.id==='assistant-form') {
       const answer=document.querySelector('#answer'); answer.innerHTML='<p class="hint">Generating summary…</p>';
-      const result=await api('/api/assistant','POST',{...data,project:state.project});
+      const result=await api('/api/assistant','POST',{...data,project:state.project,language:state.language});
       answer.innerHTML='<div class="answer">'+esc(result.answer)+'</div>';
     }
   } catch(err) {errorInModal(err);}
@@ -622,6 +635,7 @@ document.addEventListener('keydown',e=>{
 });
 async function start() {
   try {
+    document.documentElement.lang=state.language;
     const data=await api('/api/bootstrap');
     Object.assign(state,data);
     if (!state.settings.theme && state.settings.companyTheme) state.settings.theme=state.settings.companyTheme;
@@ -629,7 +643,7 @@ async function start() {
     startWorkspaceSync(()=>!overlay.innerHTML && !state.menu && ['dashboard','notifications','reports'].includes(state.page),
       async()=>{await loadRows();await render();});
   } catch(err) {
-    app.innerHTML='<div class="boot"><h1>Workspace unavailable</h1><p>'+esc(err.message)+'</p><button class="primary" id="retry">Retry</button></div>';
+    app.innerHTML=localized('<div class="boot"><h1>Workspace unavailable</h1><p>'+esc(err.message)+'</p><button class="primary" id="retry">Retry</button></div>');
     document.querySelector('#retry').onclick=start;
   }
 }

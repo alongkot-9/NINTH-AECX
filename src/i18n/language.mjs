@@ -141,13 +141,16 @@ for (const [en,th] of [
   ['No BOQ files','ยังไม่มีไฟล์ BOQ'],['Upload a file to attach it to a project or BOQ item.','อัปโหลดไฟล์เพื่อแนบกับโครงการหรือรายการ BOQ'],
   ['No specific BOQ item','ไม่ระบุรายการ BOQ'],['Select Project','เลือกโครงการ'],['File','ไฟล์'],
   ['All file types are supported. Maximum file size 12 MB.','รองรับไฟล์ทุกชนิด ขนาดไม่เกิน 12 MB'],
-  ['Upload','อัปโหลด'],['File uploaded','อัปโหลดไฟล์แล้ว'],['Download','ดาวน์โหลด']
+  ['Upload','อัปโหลด'],['File uploaded','อัปโหลดไฟล์แล้ว'],['Download','ดาวน์โหลด'],
+  ['Attachments','ไฟล์แนบ'],['Files for this section and its records.','ไฟล์สำหรับหมวดนี้และรายการในหมวด'],
+  ['Upload file','อัปโหลดไฟล์'],['No specific project','ไม่ระบุโครงการ'],['No specific record','ไม่ระบุรายการ'],['Record','รายการ']
 ]) dictionary.set(en.toLowerCase(),th);
 export function translate(text,language='en') {
   if (language!=='th' || typeof text!=='string') return text;
   const key=text.trim(), direct=dictionary.get(key.toLowerCase());
   if (direct) return direct;
   let m;
+  if ((m=key.match(/^View attachments \((\d+)\)$/))) return 'ดูไฟล์แนบ ('+m[1]+')';
   if ((m=key.match(/^(.+) \*$/))) {
     const label=dictionary.get(m[1].toLowerCase());
     if (label) return label+' *';

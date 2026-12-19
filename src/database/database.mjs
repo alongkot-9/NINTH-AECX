@@ -36,6 +36,11 @@ export function openDatabase(path = ':memory:') {
       mime TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       UNIQUE(document_id, version)
     );
+    CREATE TABLE IF NOT EXISTS workspace_attachments (
+      id INTEGER PRIMARY KEY, section TEXT NOT NULL, record_table TEXT, record_id INTEGER,
+      project_id INTEGER REFERENCES projects(id), filename TEXT NOT NULL, stored_name TEXT NOT NULL,
+      mime TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
   `);
   return db;
 }

@@ -68,6 +68,19 @@ test('HTTP workspace lifecycle',async()=>{
     const project=await request('/api/records/projects','POST',{code:'WEB1',name:'HTTP project',status:'Design'});
     assert.equal(project.status,200);
     const id=project.data.id;
+    for (const section of ['dashboard','projects','design','construction','tracking','procurement','suppliers','quality','documents','finance','reports','ai','notifications','settings']) {
+      const bytes=Buffer.from([0,1,255]);
+      const uploaded=await request('/api/attachments','POST',{section,filename:section+'.custom',base64:bytes.toString('base64')});
+      assert.equal(uploaded.status,200,section);
+      assert.equal((await request('/api/attachments?section='+section)).data.length,1);
+      assert.deepEqual(Buffer.from(await (await fetch(base+'/api/attachments/'+uploaded.data.id)).arrayBuffer()),bytes);
+    }
+    const linked=await request('/api/attachments','POST',{section:'projects',record_table:'projects',record_id:id,
+      filename:'project.pdf',base64:Buffer.from('example').toString('base64')});
+    assert.equal(linked.status,200);
+    assert.equal((await request('/api/attachments?section=projects')).data[0].project_id,id);
+    assert.equal((await request('/api/attachments','POST',{section:'projects',record_table:'projects',record_id:9999,
+      filename:'missing.txt',base64:''})).status,400);
     const doc=await request('/api/records/documents','POST',{project_id:id,name:'Drawing',category:'Construction Drawing',status:'Draft'});
     const version=await request('/api/documents/'+doc.data.id+'/versions','POST',{filename:'drawing.txt',mime:'text/plain',base64:Buffer.from('drawing').toString('base64')});
     assert.equal(version.data.version,1);

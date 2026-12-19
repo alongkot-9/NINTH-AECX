@@ -146,6 +146,49 @@ export function createApp() {
         saveSetting(db,setting[1],value);
         return json(res,200,{ok:true});
       }
+      if (path === '/api/attachments' && req.method === 'GET') {
+        const section=url.searchParams.get('section');
+        if (!navigation.some(([,page])=>page===section)) throw new Error('Unknown section');
+        return json(res,200,db.prepare(`SELECT id,section,record_table,record_id,project_id,filename,mime,created_at
+          FROM workspace_attachments WHERE section=? ORDER BY id DESC`).all(section));
+      }
+      if (path === '/api/attachments' && req.method === 'POST') {
+        const data=await body(req), section=String(data.section || '');
+        if (!navigation.some(([,page])=>page===section)) throw new Error('Unknown section');
+        const table=data.record_table || null, recordId=Number(data.record_id) || null;
+        let projectId=Number(data.project_id) || null;
+        if (table || recordId) {
+          if (!table || !recordId || !sections[section]?.includes(table)) throw new Error('Unknown record');
+          const row=db.prepare('SELECT * FROM "'+table+'" WHERE id=?').get(recordId);
+          if (!row) throw new Error('Record not found');
+          const relatedProject=table==='projects'?row.id:row.project_id;
+          if (projectId && relatedProject && projectId!==relatedProject) throw new Error('Project does not match record');
+          projectId=relatedProject || projectId;
+        }
+        if (projectId && !db.prepare('SELECT id FROM projects WHERE id=?').get(projectId)) throw new Error('Project does not exist');
+        if (!data.filename || typeof data.base64!=='string') throw new Error('Choose a file');
+        const bytes=Buffer.from(data.base64,'base64');
+        if (bytes.length>12*1024*1024) throw new Error('File must be smaller than 12 MB');
+        const stored=randomUUID(), file=join(fileDir,stored);
+        writeFileSync(file,bytes);
+        try {
+          const result=db.prepare(`INSERT INTO workspace_attachments
+            (section,record_table,record_id,project_id,filename,stored_name,mime) VALUES (?,?,?,?,?,?,?)`)
+            .run(section,table,recordId,projectId,String(data.filename),stored,String(data.mime || 'application/octet-stream'));
+          return json(res,200,{id:Number(result.lastInsertRowid)});
+        } catch (error) {
+          unlinkSync(file);
+          throw error;
+        }
+      }
+      const attachment=path.match(/^\/api\/attachments\/(\d+)$/);
+      if (attachment && req.method==='GET') {
+        const file=db.prepare('SELECT * FROM workspace_attachments WHERE id=?').get(Number(attachment[1]));
+        if (!file) throw new Error('File not found');
+        res.writeHead(200,{'Content-Type':'application/octet-stream',
+          'Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(file.filename)});
+        return res.end(readFileSync(join(fileDir,file.stored_name)));
+      }
       if (path === '/api/boq-attachments' && req.method === 'GET') {
         const files=db.prepare(`SELECT d.id AS document_id,d.project_id,d.boq_item_id,d.name,
           v.id AS version_id,v.filename,v.created_at FROM documents d JOIN document_versions v ON v.document_id=d.id

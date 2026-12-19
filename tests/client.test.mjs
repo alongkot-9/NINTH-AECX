@@ -27,7 +27,7 @@ test('workspace views and record dialogs render from demo records',async()=>{
   Object.assign(globalThis,{document,window:{scrollTo(){}},setInterval:()=>0,
     fetch:async path=>{
       const value=path==='/api/bootstrap'?{catalog,navigation,sections,settings:{},providers:['Local summary'],demo:true}:
-        path==='/api/boq-attachments'?[]:
+        path==='/api/boq-attachments' || path.startsWith('/api/attachments?')?[]:
         path.startsWith('/api/records/')?listRecords(db,path.split('/').at(-1)):
         path.startsWith('/api/dashboard')?dashboard(db):
         path==='/api/alerts'?alerts(db):
@@ -43,7 +43,13 @@ test('workspace views and record dialogs render from demo records',async()=>{
     for (const [,page] of navigation) {
       await click({act:'navigate',page});
       assert.ok(app.innerHTML.includes('class="shell"'),page);
+      if (page!=='boq') assert.match(app.innerHTML,/Upload file/,page);
     }
+    await click({act:'navigate',page:'projects'});
+    await click({act:'attachment-upload',table:'projects',id:'1'});
+    assert.match(overlay.innerHTML,/attachment-form/);
+    assert.match(overlay.innerHTML,/type="file"/);
+    assert.doesNotMatch(overlay.innerHTML,/accept=/);
     await click({act:'new',table:'projects'});
     assert.match(overlay.innerHTML,/record-form/);
     assert.match(overlay.innerHTML,/NX-004/);

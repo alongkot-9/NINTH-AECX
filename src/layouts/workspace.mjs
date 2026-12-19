@@ -1,0 +1,24 @@
+export function workspaceLayout({state,brand,navHtml,pageLabel,icon,esc,content}) {
+  const profile=state.settings.profile || {}, company=state.settings.company || {};
+  const projects=state.rows.projects || [];
+  const selected=projects.find(p=>String(p.id)===state.project);
+  const avatar=state.settings.profileImage?.data;
+  const initials=(profile.name || 'Workspace').split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase();
+  return '<div class="shell"><div class="side-backdrop '+(state.menu?'open':'')+'" data-act="menu"></div>'+
+    '<aside class="sidebar '+(state.menu?'open':'')+'"><div class="brand">'+brand()+'</div><div class="side-scroll">'+
+    '<button class="nav-item mobile-switch" data-act="switch">'+icon('projects')+'Switch project</button>'+navHtml()+'</div>'+
+    '<div class="side-bottom '+(state.settings.companyLogo?.data?'with-logo':'')+'">'+
+    (state.settings.companyLogo?.data?'<img class="company-mark" style="width:'+Number(state.settings.companyLogo.width || 100)+'px;align-self:'+
+      (state.settings.companyLogo.position==='right'?'end':state.settings.companyLogo.position==='center'?'center':'start')+
+      '" src="'+esc(state.settings.companyLogo.data)+'" alt="">':icon('suppliers'))+'<span>'+esc(company.name || 'Company workspace')+'</span></div></aside>'+
+    '<div class="workspace"><header class="topbar"><button class="icon-btn menu-toggle" data-act="menu" aria-label="Open navigation">'+icon('menu')+'</button>'+
+    '<div class="crumb"><span>Workspace</span>'+icon('chevron')+'<strong>'+esc(pageLabel())+'</strong></div>'+
+    '<div class="top-actions"><time class="header-clock" id="workspace-clock"></time><button class="quiet" data-act="search" aria-label="Global search">'+icon('search')+'<span class="search-label">Search</span></button>'+
+    '<button class="switcher" data-act="switch" aria-label="Switch project">'+icon('projects')+'<span>'+esc(selected?.name || 'All projects')+'</span>'+icon('down')+'</button>'+
+    '<button class="icon-btn" data-act="navigate" data-page="notifications" aria-label="Notifications">'+icon('notifications')+'</button>'+
+    '<button class="top-profile" data-act="navigate" data-page="settings" aria-label="User settings"><span class="avatar">'+
+    (avatar?'<img src="'+esc(avatar)+'" alt="">':esc(initials))+'</span><span class="profile-text">'+esc(profile.name || 'Workspace')+
+    '<small>'+esc(profile.title || 'Local workspace')+'</small></span></button></div></header><main>'+(
+      state.demo?'<div class="demo-banner">'+icon('layers')+'Public demonstration · All projects and changes are fictional and shared. Do not enter real information.</div>':''
+    )+content+'</main></div></div>';
+}

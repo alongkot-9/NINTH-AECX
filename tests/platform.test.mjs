@@ -105,6 +105,11 @@ test('HTTP workspace lifecycle',async()=>{
     assert.equal(Buffer.from(await exportFile.arrayBuffer()).readUInt32LE(0),0x04034b50);
     const html=await fetch(base+'/');
     assert.equal(html.status,200); assert.match(await html.text(),/viewport/);
+    const manifest=await (await fetch(base+'/manifest.webmanifest')).json();
+    assert.equal(manifest.display,'standalone');
+    assert.ok(manifest.icons.some(i=>i.purpose==='maskable'));
+    for (const asset of ['/sw.js','/offline.html','/icons/ninth-180.png',...manifest.icons.map(i=>i.src)])
+      assert.equal((await fetch(base+asset)).status,200,asset);
     for (const asset of ['/app.mjs','/ui.mjs','/layout.mjs','/palettes.mjs','/sync.mjs','/language.mjs','/styles.css'])
       assert.equal((await fetch(base+asset)).status,200,asset);
     assert.equal((await request('/api/progress')).status,200);

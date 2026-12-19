@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { openDatabase, saveRecord, listRecords } from '../src/database/database.mjs';
+import { seedDemo } from '../src/services/demo.mjs';
+import { initializePersistence, workspaceState, workspaceSnapshot, restoreWorkspace } from '../src/database/persistence.mjs';
+import { backupArchive, snapshotFromArchive } from '../src/database/backup.mjs';
+
+test('demo survives a database reopen and a fresh instance can recover records and files',()=>{
+  const root=mkdtempSync(join(tmpdir(),'ninth-persistence-'));
+  const files=join(root,'files'); mkdirSync(files);
+  const path=join(root,'workspace.sqlite');
+  let db=openDatabase(path);
+  initializePersistence(db,{demo:true,seed:seedDemo});
+  assert.equal(workspaceState(db).revision,0);
+  const project=saveRecord(db,'projects',{code:'NEW',name:'Latest project'});
+  const file=randomUUID(), bytes=Buffer.from([0,255,23]);
+  writeFileSync(join(files,file),bytes);
+  db.prepare(`INSERT INTO workspace_attachments(section,project_id,filename,stored_name,mime)
+    VALUES (?,?,?,?,?)`).run('projects',project.id,'example.ifc',file,'application/octet-stream');
+  const before=workspaceState(db);
+  assert.ok(before.revision>0);
+  const snapshot=workspaceSnapshot(db,files);
+  db.close();
+  db=openDatabase(path); initializePersistence(db,{demo:true,seed:seedDemo});
+  assert.deepEqual(workspaceState(db),before);
+  assert.ok(listRecords(db,'projects').some(p=>p.code==='NEW'));
+  db.close();
+  const fresh=openDatabase(); initializePersistence(fresh,{demo:true,seed:seedDemo});
+  const restoredFiles=join(root,'restored-files'); mkdirSync(restoredFiles);
+  restoreWorkspace(fresh,restoredFiles,snapshot);
+  assert.deepEqual(workspaceState(fresh),before);
+  assert.ok(listRecords(fresh,'projects').some(p=>p.code==='NEW'));
+  assert.deepEqual(readFileSync(join(restoredFiles,file)),bytes);
+  assert.throws(()=>restoreWorkspace(fresh,restoredFiles,snapshot),/already contains changes/);
+  fresh.close();
+});
+test('an existing NINTH backup archive can be imported into a fresh demo',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'ninth-archive-'));
+  const db=openDatabase();
+  seedDemo(db);
+  saveRecord(db,'projects',{code:'ARCHIVE',name:'Archived project'});
+  const archive=await backupArchive(db,root);
+  const snapshot=snapshotFromArchive(archive);
+  const fresh=openDatabase(); initializePersistence(fresh,{demo:true,seed:seedDemo});
+  restoreWorkspace(fresh,root,snapshot);
+  assert.ok(listRecords(fresh,'projects').some(p=>p.code==='ARCHIVE'));
+  db.close(); fresh.close();
+});

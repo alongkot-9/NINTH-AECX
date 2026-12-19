@@ -38,8 +38,11 @@ test('workspace views and record dialogs render from demo records',async()=>{
     await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
     for (let i=0;i<100 && !app.innerHTML;i++) await new Promise(r=>setTimeout(r,10));
     assert.match(app.innerHTML,/Project command center/);
+    assert.match(app.innerHTML,/Install app/);
     assert.match(app.innerHTML,/Atrium Residence/);
     const click=async dataset=>handlers.click({target:{closest:()=>({dataset})}});
+    await click({act:'install-app'});
+    assert.match(overlay.innerHTML,/Install NINTH AECX/);
     for (const [,page] of navigation) {
       await click({act:'navigate',page});
       assert.ok(app.innerHTML.includes('class="shell"'),page);

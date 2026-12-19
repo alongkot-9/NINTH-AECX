@@ -9,7 +9,8 @@ import { dashboard } from '../services/analytics.mjs';
 import { projectContext, localAnswer, askProvider, providers } from '../services/assistant.mjs';
 import { seedDemo } from '../services/demo.mjs';
 import { alerts } from '../services/alerts.mjs';
-import { backupArchive } from '../database/backup.mjs';
+import { backupArchive, snapshotFromArchive } from '../database/backup.mjs';
+import { initializePersistence, workspaceState, workspaceSnapshot, restoreWorkspace } from '../database/persistence.mjs';
 import { spreadsheet } from '../utils/spreadsheet.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -17,13 +18,17 @@ const staticFiles = {
   '/':'src/app/index.html', '/app.mjs':'src/app/client.mjs', '/ui.mjs':'src/components/ui.mjs', '/styles.css':'src/themes/styles.css',
   '/layout.mjs':'src/layouts/workspace.mjs', '/palettes.mjs':'src/themes/palettes.mjs', '/sync.mjs':'src/hooks/sync.mjs',
   '/language.mjs':'src/i18n/language.mjs',
+  '/manifest.webmanifest':'src/app/manifest.webmanifest', '/sw.js':'src/app/sw.js', '/offline.html':'src/app/offline.html',
+  '/icons/ninth-180.png':'public/icons/ninth-180.png', '/icons/ninth-192.png':'public/icons/ninth-192.png',
+  '/icons/ninth-512.png':'public/icons/ninth-512.png', '/icons/ninth-maskable-512.png':'public/icons/ninth-maskable-512.png',
   '/assets/branding/ninth-aecx-logo.png':'public/assets/branding/ninth-aecx-logo.png'
 };
-const types = {'.html':'text/html; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png'};
+const types = {'.html':'text/html; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.js':'text/javascript; charset=utf-8',
+  '.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.webmanifest':'application/manifest+json'};
 const dataDir = process.env.NINTH_DATA_DIR || join(root,'storage');
 const demo = process.env.NINTH_DEMO === '1';
-const db = openDatabase(demo ? ':memory:' : join(dataDir,'ninth.sqlite'));
-if (demo) seedDemo(db);
+const db = openDatabase(join(dataDir,'ninth.sqlite'));
+initializePersistence(db,{demo,seed:seedDemo});
 const fileDir = join(dataDir,'project-documents');
 mkdirSync(fileDir,{recursive:true});
 function json(res, code, value) {
@@ -47,12 +52,12 @@ function storeVersion(id, data) {
     throw error;
   }
 }
-async function body(req) {
+async function body(req,limit=18*1024*1024) {
   let size = 0;
   const chunks = [];
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 18 * 1024 * 1024) throw new Error('File is too large');
+    if (size > limit) throw new Error('File is too large');
     chunks.push(chunk);
   }
   return JSON.parse(Buffer.concat(chunks).toString() || '{}');
@@ -63,6 +68,19 @@ export function createApp() {
     try {
       const url = new URL(req.url,'http://localhost');
       const path = url.pathname;
+      if (demo && path==='/api/workspace-state' && req.method==='GET') return json(res,200,workspaceState(db));
+      if (demo && path==='/api/workspace-snapshot' && req.method==='GET') return json(res,200,workspaceSnapshot(db,fileDir));
+      if (demo && path==='/api/workspace-restore' && req.method==='POST') {
+        restoreWorkspace(db,fileDir,await body(req,256*1024*1024));
+        return json(res,200,workspaceState(db));
+      }
+      if (demo && path==='/api/workspace-import' && req.method==='POST') {
+        if (workspaceState(db).revision!==0) throw new Error('Workspace already contains changes');
+        const data=await body(req,256*1024*1024);
+        if (typeof data.base64!=='string') throw new Error('Choose a backup');
+        restoreWorkspace(db,fileDir,snapshotFromArchive(Buffer.from(data.base64,'base64')));
+        return json(res,200,workspaceState(db));
+      }
       if (req.method === 'GET' && Object.hasOwn(staticFiles,path)) {
         const file = join(root,staticFiles[path]);
         if (!existsSync(file)) return json(res,404,{error:'File not found'});
@@ -71,7 +89,7 @@ export function createApp() {
       }
       if (req.method === 'GET' && path === '/api/bootstrap') {
         return json(res,200,{catalog,navigation,sections,settings:getSettings(db),providers:demo ? ['Local summary'] : providers(),
-          demo, originalLogo:existsSync(join(root,staticFiles['/assets/branding/ninth-aecx-logo.png']))});
+          demo, persistence:demo?workspaceState(db):null, originalLogo:existsSync(join(root,staticFiles['/assets/branding/ninth-aecx-logo.png']))});
       }
       if (req.method === 'GET' && path === '/api/dashboard') {
         const id = Number(url.searchParams.get('project')) || null;

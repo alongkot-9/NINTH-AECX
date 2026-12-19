@@ -144,6 +144,20 @@ for (const [en,th] of [
   ['Upload','อัปโหลด'],['File uploaded','อัปโหลดไฟล์แล้ว'],['Download','ดาวน์โหลด'],
   ['Attachments','ไฟล์แนบ'],['Files for this section and its records.','ไฟล์สำหรับหมวดนี้และรายการในหมวด'],
   ['Upload file','อัปโหลดไฟล์'],['No specific project','ไม่ระบุโครงการ'],['No specific record','ไม่ระบุรายการ'],['Record','รายการ']
+  ,['Install app','ติดตั้งแอป'],['Install NINTH AECX','ติดตั้ง NINTH AECX'],
+  ['Open this page in your device browser to add NINTH AECX to your home screen.','เปิดหน้านี้ในเบราว์เซอร์ของอุปกรณ์เพื่อเพิ่ม NINTH AECX ไปยังหน้าจอโฮม'],
+  ['iPhone and iPad','iPhone และ iPad'],
+  ['In Safari, tap Share, then Add to Home Screen and confirm Add.','ใน Safari กดแชร์ เลือกเพิ่มไปยังหน้าจอโฮม แล้วกดยืนยันเพิ่ม'],
+  ['In Chrome, open the menu, then tap Install app or Add to Home screen.','ใน Chrome เปิดเมนู แล้วเลือกติดตั้งแอปหรือเพิ่มไปยังหน้าจอหลัก'],
+  ['On desktop, use the install icon in the browser address bar if available.','บนคอมพิวเตอร์ กดไอคอนติดตั้งในแถบที่อยู่ของเบราว์เซอร์หากมี'],
+  ['Automatic backup ready','พร้อมสำรองอัตโนมัติ'],['Saved on this device','บันทึกสำรองบนอุปกรณ์นี้แล้ว'],
+  ['Device backup unavailable','สำรองบนอุปกรณ์ไม่ได้'],['Previous device backup kept','เก็บข้อมูลสำรองเดิมบนอุปกรณ์ไว้'],
+  ['Download device backup','ดาวน์โหลดข้อมูลสำรองบนอุปกรณ์']
+  ,['Import backup','นำเข้าข้อมูลสำรอง'],['Backup ZIP','ไฟล์สำรอง ZIP'],
+  ['Import a NINTH AECX backup only if you are authorized to share its contents in this public demo.','นำเข้าเฉพาะข้อมูลสำรอง NINTH AECX ที่คุณมีสิทธิ์แบ่งปันในระบบสาธิตสาธารณะนี้'],
+  ['Import replaces the initial sample data for everyone. It is available only before any changes are made.','การนำเข้าจะแทนข้อมูลตัวอย่างเริ่มต้นสำหรับทุกคน ใช้ได้ก่อนมีการแก้ไขเท่านั้น'],
+  ['Choose a backup','กรุณาเลือกไฟล์สำรอง'],['Backup must be smaller than 180 MB','ข้อมูลสำรองต้องมีขนาดไม่เกิน 180 MB'],
+  ['Workspace already contains changes','พื้นที่ทำงานมีการเปลี่ยนแปลงแล้ว']
 ]) dictionary.set(en.toLowerCase(),th);
 export function translate(text,language='en') {
   if (language!=='th' || typeof text!=='string') return text;

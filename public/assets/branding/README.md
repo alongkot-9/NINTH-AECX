@@ -1,3 +1,3 @@
-# Original branding
+# NINTH AECX branding
 
-Place the supplied original logo at ninth-aecx-logo.png. No replacement logo is generated.
+The supplied logo is stored as ninth-aecx-logo.jpg. Run scripts/generate-app-icons.ps1 to regenerate the installed-app icons.

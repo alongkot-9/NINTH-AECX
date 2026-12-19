@@ -8,7 +8,11 @@ const app=document.querySelector('#app'), overlay=document.querySelector('#overl
 function savedLanguage() {
   try { return localStorage.getItem('ninth-language')==='th'?'th':'en'; } catch { return 'en'; }
 }
-const state={page:'dashboard',tab:null,project:'',filter:'',query:'',rows:{},settings:{},menu:false,language:savedLanguage()};
+const isStandalone=()=>Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches || globalThis.navigator?.standalone);
+const state={page:'dashboard',tab:null,project:'',filter:'',query:'',rows:{},settings:{},menu:false,language:savedLanguage(),installed:isStandalone()};
+let installPrompt=null;
+window.addEventListener?.('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;});
+window.addEventListener?.('appinstalled',()=>{installPrompt=null;state.installed=true;render().catch(()=>{});});
 const tr=text=>translate(text,state.language);
 const localized=html=>localizeHtml(html,state.language);
 const money=n => new Intl.NumberFormat('en',{maximumFractionDigits:0}).format(n || 0);
@@ -21,7 +25,75 @@ async function api(path,method='GET',data) {
   const res=await fetch(path,{method,headers:data ? {'Content-Type':'application/json'} : {},body:data ? JSON.stringify(data) : undefined});
   const result=await res.json();
   if (!res.ok) throw new Error(result.error || 'Request failed');
+  if (state.demo && method!=='GET' && path!=='/api/assistant') await syncDeviceBackup();
   return result;
+}
+let savedRevision=null, backupQueue=Promise.resolve();
+function deviceSnapshot(value) {
+  return new Promise((resolve,reject)=>{
+    if (!globalThis.indexedDB) return reject(new Error('Device storage unavailable'));
+    const request=indexedDB.open('ninth-aecx-backup',1);
+    request.onupgradeneeded=()=>request.result.createObjectStore('snapshots');
+    request.onerror=()=>reject(request.error);
+    request.onsuccess=()=>{
+      const db=request.result, tx=db.transaction('snapshots',value?'readwrite':'readonly');
+      const op=value?tx.objectStore('snapshots').put(value,'latest'):tx.objectStore('snapshots').get('latest');
+      let result;
+      op.onsuccess=()=>{result=op.result;};
+      tx.oncomplete=()=>{db.close();resolve(result);};
+      tx.onerror=()=>{db.close();reject(tx.error);};
+    };
+  });
+}
+async function recoverDeviceBackup() {
+  if (!state.demo || !globalThis.indexedDB) return;
+  try {
+    const local=await deviceSnapshot();
+    const remote=await (await fetch('/api/workspace-state')).json();
+    if (local?.revision>0 && remote.revision===0 && local.generation!==remote.generation) {
+      const response=await fetch('/api/workspace-restore',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(local)});
+      if (!response.ok) throw new Error('Backup could not be restored');
+      await response.json();
+    }
+  } catch {state.saveStatus='unavailable';return;}
+  await syncDeviceBackup();
+}
+function syncDeviceBackup() {
+  if (!state.demo) return Promise.resolve();
+  backupQueue=backupQueue.catch(()=>{}).then(async()=>{
+    try {
+      if (!globalThis.indexedDB) {state.saveStatus='unavailable';return;}
+      const response=await fetch('/api/workspace-state');
+      if (!response.ok) throw new Error('Backup unavailable');
+      const current=await response.json(), key=current.generation+':'+current.revision;
+      if (!current.revision) {state.saveStatus='ready';return;}
+      if (key===savedRevision) {state.saveStatus='saved';return;}
+      const previous=await deviceSnapshot();
+      if (previous?.revision>0 && (previous.generation!==current.generation || previous.revision>current.revision)) {
+        state.saveStatus='conflict';return;
+      }
+      const snapshotResponse=await fetch('/api/workspace-snapshot');
+      if (!snapshotResponse.ok) throw new Error('Backup unavailable');
+      const snapshot=await snapshotResponse.json();
+      await deviceSnapshot(snapshot);
+      savedRevision=snapshot.generation+':'+snapshot.revision;
+      state.saveStatus='saved';
+    } catch {state.saveStatus='unavailable';}
+  });
+  return backupQueue;
+}
+async function downloadDeviceBackup() {
+  const snapshot=await deviceSnapshot();
+  if (!snapshot) throw new Error('Device backup unavailable');
+  const url=URL.createObjectURL(new Blob([JSON.stringify(snapshot)],{type:'application/json'}));
+  const link=document.createElement('a'); link.href=url; link.download='ninth-device-backup.json'; link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function importBackupModal() {
+  modal('Import backup','<p>Import a NINTH AECX backup only if you are authorized to share its contents in this public demo.</p>'+
+    '<p>Import replaces the initial sample data for everyone. It is available only before any changes are made.</p>'+
+    '<form id="import-backup-form"><label class="field">Backup ZIP<input type="file" name="file" accept=".zip,application/zip" required></label></form>',
+    button('Cancel','close','close','secondary')+'<button class="primary" type="submit" form="import-backup-form">'+icon('upload')+' Import backup</button>');
 }
 function toast(message) {
   const el=document.createElement('div'); el.className='toast'; el.textContent=tr(message);
@@ -33,6 +105,17 @@ function modal(title,body,foot='') {
     '<div class="dialog-body">'+body+'<div class="error" id="dialog-error" role="alert"></div></div>'+
     (foot ? '<div class="dialog-foot">'+foot+'</div>' : '')+'</section></div>');
   setTimeout(()=>overlay.querySelector('input,textarea,select,button')?.focus(),30);
+}
+async function installApp() {
+  if (installPrompt) {
+    const prompt=installPrompt; installPrompt=null;
+    try { await prompt.prompt(); await prompt.userChoice; return; } catch {}
+  }
+  modal('Install NINTH AECX','<p>Open this page in your device browser to add NINTH AECX to your home screen.</p>'+
+    '<h3>iPhone and iPad</h3><p>In Safari, tap Share, then Add to Home Screen and confirm Add.</p>'+
+    '<h3>Android</h3><p>In Chrome, open the menu, then tap Install app or Add to Home screen.</p>'+
+    '<p>On desktop, use the install icon in the browser address bar if available.</p>',
+    button('Close','close','close','secondary'));
 }
 function closeModal() { overlay.innerHTML=''; }
 function errorInModal(error) {
@@ -324,7 +407,10 @@ function settingsHtml() {
       '<button class="swatch '+((state.settings.theme?.preset || 'Black & Gold')===p?'active':'')+'" data-act="preset" data-preset="'+esc(p)+'">'+esc(p)+'</button>').join('')+
     '</div><div style="margin-top:12px">'+button('Customize theme','theme','settings','secondary')+'</div></section>'+
     '<section class="panel settings-card"><h2>Workspace backup</h2><p class="hint">Download the database and uploaded project files. Restore instructions are in the README.</p>'+
-    '<a class="secondary" style="margin-top:12px" href="/api/backup" download>'+icon('download')+' Download backup</a></section></div>';
+    '<a class="secondary" style="margin-top:12px" href="/api/backup" download>'+icon('download')+' Download backup</a>'+
+    (state.demo?'<button class="secondary" style="margin-top:12px" data-act="download-device-backup">'+icon('download')+' Download device backup</button>'+
+      '<button class="secondary" style="margin-top:12px" data-act="import-backup">'+icon('upload')+' Import backup</button>':'')+
+    '</section></div>';
 }
 async function render() {
   const page=state.page;
@@ -561,7 +647,10 @@ document.addEventListener('click',async e=>{
   }
   const a=el.dataset.act, table=el.dataset.table, id=el.dataset.id;
   try {
-    if (a==='close') {closeModal();previewTheme(state.settings.theme);}
+    if (a==='install-app') await installApp();
+    else if (a==='download-device-backup') {try {await downloadDeviceBackup();} catch {toast('Device backup unavailable');}}
+    else if (a==='import-backup') importBackupModal();
+    else if (a==='close') {closeModal();previewTheme(state.settings.theme);}
     else if (a==='menu') {state.menu=!state.menu;document.querySelector('.sidebar')?.classList.toggle('open',state.menu);document.querySelector('.side-backdrop')?.classList.toggle('open',state.menu);}
     else if (a==='navigate') await navigate(el.dataset.page,el.dataset.tab);
     else if (a==='tab') {state.tab=el.dataset.tab;state.query='';state.filter='';await render();}
@@ -673,7 +762,14 @@ document.addEventListener('submit',async e=>{
   const submit=form.querySelector('[type=submit]') || document.querySelector('[form="'+form.id+'"]');
   if (submit) submit.disabled=true;
   try {
-    if (form.id==='attachment-form') {
+    if (form.id==='import-backup-form') {
+      const file=form.elements.file.files[0];
+      if (!file) throw new Error('Choose a file');
+      if (file.size>180*1024*1024) throw new Error('Backup must be smaller than 180 MB');
+      const encoded=await readFile(file);
+      await api('/api/workspace-import','POST',{base64:encoded.split(',')[1]});
+      location.reload();
+    } else if (form.id==='attachment-form') {
       const file=form.elements.file.files[0];
       if (!file) throw new Error('Choose a file');
       if (file.size>12*1024*1024) throw new Error('File must be smaller than 12 MB');
@@ -729,13 +825,16 @@ document.addEventListener('keydown',e=>{
 });
 async function start() {
   try {
+    if (globalThis.navigator?.serviceWorker) navigator.serviceWorker.register('/sw.js').catch(()=>{});
     document.documentElement.lang=state.language;
     const data=await api('/api/bootstrap');
     Object.assign(state,data);
+    await recoverDeviceBackup();
+    if (state.demo) Object.assign(state,await api('/api/bootstrap'));
     if (!state.settings.theme && state.settings.companyTheme) state.settings.theme=state.settings.companyTheme;
     previewTheme(state.settings.theme);await loadRows();await render();
     startWorkspaceSync(()=>!overlay.innerHTML && !state.menu && ['dashboard','notifications','reports'].includes(state.page),
-      async()=>{await loadRows();await render();});
+      async()=>{await loadRows();await syncDeviceBackup();await render();});
   } catch(err) {
     app.innerHTML=localized('<div class="boot"><h1>Workspace unavailable</h1><p>'+esc(err.message)+'</p><button class="primary" id="retry">Retry</button></div>');
     document.querySelector('#retry').onclick=start;
